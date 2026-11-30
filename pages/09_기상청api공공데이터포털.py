@@ -21,14 +21,15 @@ st.caption("기상청 단기예보 조회서비스를 활용한 날씨 앱")
 # -------------------------
 # 2. API 키 설정
 # -------------------------
-try:
-    API_KEY = st.secrets["kma-api"]
-except Exception:
+# API 키 설정
+if "kma-api" not in st.secrets:
     st.error(
-        "API 키를 찾을 수 없습니다. "
-        "Streamlit Cloud의 Secrets 설정을 확인해주세요."
+        "Secrets에 kma-api 항목이 없습니다. "
+        "Streamlit Cloud 설정을 확인해주세요."
     )
     st.stop()
+
+API_KEY = st.secrets["kma-api"]
 
 # -------------------------
 # 3. 지역 입력
