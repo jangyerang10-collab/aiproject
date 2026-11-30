@@ -1,14 +1,14 @@
 
 import streamlit as st
 import requests
+import math
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from geopy.geocoders import Nominatim
-import math
 
-# -------------------------
+# -----------------------------------
 # 1. 기본 설정
-# -------------------------
+# -----------------------------------
 st.set_page_config(
     page_title="오늘의 날씨",
     page_icon="🌤️",
@@ -16,24 +16,42 @@ st.set_page_config(
 )
 
 st.title("🌤️ 오늘의 날씨")
-st.caption("기상청 단기예보 조회서비스를 활용한 날씨 앱")
+st.caption("기상청 단기예보 조회서비스")
 
-# -------------------------
-# 2. API 키 설정
-# -------------------------
-# API 키 설정
-if "kma-api" not in st.secrets:
+# -----------------------------------
+# 2. API 키 불러오기
+# -----------------------------------
+def get_api_key():
+    # 지원하는 Secrets 이름
+    possible_keys = ["kma-api", "KMA_API_KEY"]
+
+    for key in possible_keys:
+        if key in st.secrets:
+            value = st.secrets[key]
+
+            # Secrets에 딕셔너리 형태로 저장한 경우
+            if isinstance(value, dict):
+                if "key" in value:
+                    return value["key"]
+
+            return value
+
+    return None
+
+
+API_KEY = get_api_key()
+
+if not API_KEY:
     st.error(
-        "Secrets에 kma-api 항목이 없습니다. "
-        "Streamlit Cloud 설정을 확인해주세요."
+        "기상청 API 키를 찾을 수 없습니다.\n\n"
+        "Streamlit Cloud의 Settings → Secrets에서 "
+        "kma-api 항목을 확인해주세요."
     )
     st.stop()
 
-API_KEY = st.secrets["kma-api"]
-
-# -------------------------
-# 3. 지역 입력
-# -------------------------
+# -----------------------------------
+# 3. 지역 선택
+# -----------------------------------
 st.subheader("📍 지역 선택")
 
 col1, col2, col3 = st.columns(3)
@@ -41,28 +59,28 @@ col1, col2, col3 = st.columns(3)
 with col1:
     province = st.text_input(
         "시·도",
-        placeholder="예: 서울특별시"
+        placeholder="서울특별시"
     )
 
 with col2:
     city = st.text_input(
         "시·군·구",
-        placeholder="예: 강남구"
+        placeholder="강남구"
     )
 
 with col3:
     town = st.text_input(
         "읍·면·동",
-        placeholder="예: 역삼동"
+        placeholder="역삼동"
     )
 
-# -------------------------
-# 4. 주소를 위경도로 변환
-# -------------------------
+# -----------------------------------
+# 4. 주소 → 위도, 경도
+# -----------------------------------
 @st.cache_data(ttl=86400)
 def get_coordinates(address):
     geolocator = Nominatim(
-        user_agent="streamlit_weather_app"
+        user_agent="weather_app_streamlit"
     )
 
     location = geolocator.geocode(
@@ -77,9 +95,9 @@ def get_coordinates(address):
     return None
 
 
-# -------------------------
-# 5. 위경도를 기상청 격자로 변환
-# -------------------------
+# -----------------------------------
+# 5. 위경도 → 기상청 격자
+# -----------------------------------
 def convert_to_grid(lat, lon):
     RE = 6371.00877
     GRID = 5.0
@@ -130,29 +148,27 @@ def convert_to_grid(lat, lon):
     return round(x), round(y)
 
 
-# -------------------------
-# 6. 기상청 단기예보 API
-# -------------------------
+# -----------------------------------
+# 6. 기상청 API 요청
+# -----------------------------------
 def get_forecast(nx, ny):
     now = datetime.now(ZoneInfo("Asia/Seoul"))
 
-    # 단기예보 발표 시각
-    # 02, 05, 08, 11, 14, 17, 20, 23시
+    # 기상청 단기예보 발표 시각
     base_hours = [2, 5, 8, 11, 14, 17, 20, 23]
 
     base_date = now.strftime("%Y%m%d")
 
     available_hours = [
-        h for h in base_hours
-        if h <= now.hour
+        hour for hour in base_hours
+        if hour <= now.hour
     ]
 
     if available_hours:
         base_hour = max(available_hours)
     else:
-        base_date = (
-            now - timedelta(days=1)
-        ).strftime("%Y%m%d")
+        yesterday = now - timedelta(days=1)
+        base_date = yesterday.strftime("%Y%m%d")
         base_hour = 23
 
     base_time = f"{base_hour:02d}00"
@@ -176,7 +192,7 @@ def get_forecast(nx, ny):
     response = requests.get(
         url,
         params=params,
-        timeout=20
+        timeout=30
     )
 
     response.raise_for_status()
@@ -187,7 +203,7 @@ def get_forecast(nx, ny):
 
     if header.get("resultCode") != "00":
         raise ValueError(
-            header.get("resultMsg", "API 오류")
+            header.get("resultMsg", "기상청 API 오류")
         )
 
     items = (
@@ -197,9 +213,9 @@ def get_forecast(nx, ny):
     return items
 
 
-# -------------------------
-# 7. 날씨 데이터 정리
-# -------------------------
+# -----------------------------------
+# 7. 예보 데이터 정리
+# -----------------------------------
 def organize_forecast(items):
     result = {}
 
@@ -222,42 +238,43 @@ def organize_forecast(items):
     return result
 
 
-# -------------------------
-# 8. 날씨 표시
-# -------------------------
-def weather_icon(value):
-    if value == "1":
-        return "🌧️"
-    elif value == "2":
-        return "🌧️"
-    elif value == "3":
-        return "🌨️"
-    elif value == "4":
-        return "🌦️"
-    elif value == "5":
-        return "🌧️"
-    elif value == "6":
-        return "🌨️"
-    elif value == "7":
-        return "🌨️"
+# -----------------------------------
+# 8. 날씨 아이콘
+# -----------------------------------
+def get_weather_icon(pty, sky):
+    if pty == "1":
+        return "🌧️ 비"
+    elif pty == "2":
+        return "🌨️ 비/눈"
+    elif pty == "3":
+        return "❄️ 눈"
+    elif pty == "4":
+        return "🌦️ 소나기"
 
-    return "☀️"
+    if sky == "1":
+        return "☀️ 맑음"
+    elif sky == "3":
+        return "⛅ 구름 많음"
+    elif sky == "4":
+        return "☁️ 흐림"
+
+    return "🌤️"
 
 
-# -------------------------
-# 9. 검색 버튼
-# -------------------------
+# -----------------------------------
+# 9. 날씨 조회
+# -----------------------------------
 if st.button("날씨 조회", type="primary"):
 
     if not province or not city or not town:
-        st.warning("모든 지역을 입력해주세요.")
+        st.warning("지역을 모두 입력해주세요.")
 
     else:
         address = f"{province} {city} {town}"
 
-        with st.spinner("날씨 정보를 불러오는 중입니다..."):
+        try:
+            with st.spinner("날씨 정보를 불러오는 중입니다..."):
 
-            try:
                 coordinates = get_coordinates(address)
 
                 if not coordinates:
@@ -268,38 +285,50 @@ if st.button("날씨 조회", type="primary"):
                     st.stop()
 
                 lat, lon = coordinates
+
                 nx, ny = convert_to_grid(lat, lon)
 
                 items = get_forecast(nx, ny)
+
                 forecast = organize_forecast(items)
 
                 st.session_state["forecast"] = forecast
                 st.session_state["address"] = address
 
-            except Exception as e:
-                st.error(f"날씨 정보를 불러오지 못했습니다: {e}")
+        except requests.exceptions.Timeout:
+            st.error("기상청 서버 응답 시간이 초과되었습니다.")
+
+        except requests.exceptions.RequestException:
+            st.error(
+                "기상청 API 연결에 실패했습니다. "
+                "API 키와 서비스 신청 상태를 확인해주세요."
+            )
+
+        except Exception as e:
+            st.error(f"오류가 발생했습니다: {e}")
 
 
-# -------------------------
-# 10. 결과 출력
-# -------------------------
+# -----------------------------------
+# 10. 날씨 결과 표시
+# -----------------------------------
 if "forecast" in st.session_state:
 
     forecast = st.session_state["forecast"]
     address = st.session_state["address"]
 
-    st.subheader(f"📍 {address}")
-
     now = datetime.now(ZoneInfo("Asia/Seoul"))
-
     today = now.strftime("%Y%m%d")
 
+    st.subheader(f"📍 {address}")
+
+    # 오늘 예보
     today_items = [
         item for item in forecast.values()
         if item["date"] == today
     ]
 
     if today_items:
+
         closest = min(
             today_items,
             key=lambda item: abs(
@@ -310,20 +339,57 @@ if "forecast" in st.session_state:
         temp = closest.get("TMP", "-")
 
         st.markdown(
-            f"<h1 style='text-align:center;"
-            f"font-size:70px'>{temp}℃</h1>",
+            f"""
+            <div style="text-align:center;
+                        padding:20px;
+                        background-color:#eaf4ff;
+                        border-radius:15px;">
+                <h2 style="color:#333;">
+                    {now.strftime('%Y년 %m월 %d일')}
+                </h2>
+                <h1 style="font-size:70px;color:#222;">
+                    {temp}℃
+                </h1>
+                <h3 style="color:#444;">
+                    {get_weather_icon(
+                        closest.get("PTY", "0"),
+                        closest.get("SKY", "1")
+                    )}
+                </h3>
+            </div>
+            """,
             unsafe_allow_html=True
         )
 
-        st.markdown(
-            f"<h3 style='text-align:center'>"
-            f"{now.strftime('%Y년 %m월 %d일')}</h3>",
-            unsafe_allow_html=True
-        )
+        temps = [
+            float(item["TMP"])
+            for item in today_items
+            if item.get("TMP") not in [None, "-"]
+        ]
+
+        if temps:
+            col1, col2 = st.columns(2)
+
+            col1.metric(
+                "오늘 최고기온",
+                f"{max(temps):.1f}℃"
+            )
+
+            col2.metric(
+                "오늘 최저기온",
+                f"{min(temps):.1f}℃"
+            )
 
     st.divider()
 
-    st.subheader("📅 날짜별 예보")
+    # 오늘부터 3일 뒤까지
+    st.subheader("📅 4일간의 날씨 예보")
+
+    periods = [
+        ("아침", 6),
+        ("정오", 12),
+        ("저녁", 18)
+    ]
 
     for day_offset in range(4):
 
@@ -338,23 +404,16 @@ if "forecast" in st.session_state:
             if item["date"] == date_str
         ]
 
-        if not day_items:
-            st.info(
-                f"{target_date.strftime('%m월 %d일')} "
-                "예보 데이터가 없습니다."
-            )
-            continue
+        day_names = ["오늘", "내일", "모레", "글피"]
 
         st.markdown(
             f"### {target_date.strftime('%m월 %d일')} "
-            f"({['오늘', '내일', '모레', '글피'][day_offset]})"
+            f"({day_names[day_offset]})"
         )
 
-        periods = [
-            ("아침", 6),
-            ("정오", 12),
-            ("저녁", 18)
-        ]
+        if not day_items:
+            st.info("해당 날짜의 예보 데이터가 없습니다.")
+            continue
 
         cols = st.columns(3)
 
@@ -380,7 +439,7 @@ if "forecast" in st.session_state:
                     value=f"{temp}℃"
                 )
 
-                st.write(weather_icon(pty if pty != "0" else sky))
+                st.write(get_weather_icon(pty, sky))
 
                 st.write(f"강수확률: {pop}%")
 
