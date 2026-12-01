@@ -16,7 +16,7 @@ try:
     api_key = st.secrets["gpt"]
     client = OpenAI(api_key=api_key)
 except KeyError:
-    st.error("⚠️ Streamlit Secrets에 'gpt' 키가 설정되어 있지 않습니다. 설정에서 API 키를 추가해 주세요.")
+    st.error("⚠️ Streamlit Secrets에 'gpt' 키가 설정되어 있지 않습니다. Settings -> Secrets에서 `gpt = \"실제API키\"` 형태로 키를 추가해 주세요.")
     st.stop()
 
 # 4개 카테고리별 30개 단어 데이터 (단어만 표시)
@@ -120,18 +120,4 @@ if st.button("✨ 소감문 생성하기", type="primary", use_container_width=T
                         {"role": "system", "content": system_prompt},
                         {"role": "user", "content": user_prompt}
                     ],
-                    temperature=0.7
-                )
-
-                result_text = response.choices[0].message.content.strip()
-
-                st.subheader("📝 완성된 소감문")
-                st.text_area(
-                    label="생성 결과 (우측 상단 복사 버튼 또는 전체 선택 후 복사하여 사용하세요)",
-                    value=result_text,
-                    height=350
-                )
-                st.caption(f"생성된 글자 수: 공백 포함 **{len(result_text)}자** / 공백 제외 **{len(result_text.replace(' ', '').replace(chr(10), ''))}자**")
-
-            except Exception as e:
-                st.error(f"소감문 생성 중 오류가 발생했습니다: {e}")
+                    temperature=0.
