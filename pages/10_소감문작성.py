@@ -19,7 +19,7 @@ except KeyError:
     st.error("⚠️ Streamlit Secrets에 'gpt' 키가 설정되어 있지 않습니다. 설정에서 API 키를 추가해 주세요.")
     st.stop()
 
-# 4개 카테고리별 30개 단어 데이터
+# 4개 카테고리별 30개 단어 데이터 (단어만 표시)
 WORD_CATEGORIES = {
     "1. 감동과 긍정적인 감정 표현": [
         "벅차다", "뭉클하다", "뿌듯하다", "설레다", "경이롭다", "생생하다"
@@ -60,7 +60,6 @@ selected_words = []
 
 for category, words in WORD_CATEGORIES.items():
     st.markdown(f"**{category}**")
-    # st.pills 또는 체크박스를 활용해 깔끔하게 단어만 배치
     cols = st.columns(4)
     for idx, word in enumerate(words):
         with cols[idx % 4]:
